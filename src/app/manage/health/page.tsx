@@ -7,6 +7,16 @@ import { AutoRefresh } from "../../auto-refresh";
 import { RefreshButton } from "./refresh-button";
 
 const grafanaUrl = "https://grafana.energiapower.llc";
+// Grafana Explore on the Loki datasource (uid from monitoring/grafana-datasource-loki), last 7 days.
+const jobLogsUrl = `${grafanaUrl}/explore?schemaVersion=1&panes=${encodeURIComponent(
+  JSON.stringify({
+    a: {
+      datasource: "dfx2wawilh81sf",
+      queries: [{ refId: "A", datasource: { type: "loki", uid: "dfx2wawilh81sf" }, expr: '{namespace="investco"}' }],
+      range: { from: "now-7d", to: "now" },
+    },
+  }),
+)}`;
 const longhornUrl = "https://longhorn.energiapower.llc";
 const headlampUrl = "https://headlamp.energiapower.llc";
 
@@ -175,6 +185,13 @@ async function Health() {
         <a href={longhornUrl} className="underline">
           Longhorn
         </a>
+        <a href={jobLogsUrl} className="underline">
+          Scheduled job logs (Loki)
+        </a>
+        <p className="text-muted w-full text-sm">
+          Successful scheduled jobs delete themselves as soon as they finish, so they don&apos;t show in Headlamp; their logs stay
+          in Loki. Failed jobs stay until you remove them. To see other namespaces, change <code>investco</code> in the query.
+        </p>
       </section>
     </>
   );
