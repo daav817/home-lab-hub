@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
 import { currentUser } from "@/lib/access";
-import { findManagedApp } from "@/lib/db";
+import { findManagedApp, listCategories } from "@/lib/db";
 import { updateApp } from "../actions";
 import { AppForm } from "../app-form";
 
@@ -12,10 +12,10 @@ async function EditApp({ params }: { params: Promise<{ id: string }> }) {
 
   const { id } = await params;
   if (!z.uuid().safeParse(id).success) notFound();
-  const app = await findManagedApp(id);
+  const [app, categories] = await Promise.all([findManagedApp(id), listCategories()]);
   if (!app) notFound();
 
-  return <AppForm action={updateApp.bind(null, app.id)} app={app} />;
+  return <AppForm action={updateApp.bind(null, app.id)} app={app} categories={categories} />;
 }
 
 export default function EditAppPage({ params }: PageProps<"/manage/[id]">) {

@@ -14,6 +14,14 @@ export async function listManagedApps(): Promise<ManagedApp[]> {
   return sql<ManagedApp[]>`select ${managedColumns} from apps order by sort_order, name`;
 }
 
+// Sections already in use, for the app form's section picker.
+export async function listCategories(): Promise<string[]> {
+  const rows = await sql<{ category: string }[]>`
+    select distinct category from apps order by category
+  `;
+  return rows.map((row) => row.category);
+}
+
 export async function findManagedApp(id: string): Promise<ManagedApp | undefined> {
   const [app] = await sql<ManagedApp[]>`select ${managedColumns} from apps where id = ${id}`;
   return app;

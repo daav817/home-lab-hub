@@ -1,12 +1,14 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { currentUser } from "@/lib/access";
+import { listCategories } from "@/lib/db";
 import { createApp } from "../actions";
 import { AppForm } from "../app-form";
 
 async function NewApp() {
   const user = await currentUser();
   if (user.level !== "admin") redirect("/");
+  const categories = await listCategories();
   return (
     <>
       <p className="text-muted">
@@ -20,7 +22,7 @@ async function NewApp() {
           How to add an app
         </a>
       </p>
-      <AppForm action={createApp} />
+      <AppForm action={createApp} categories={categories} />
     </>
   );
 }

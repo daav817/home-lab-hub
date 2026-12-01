@@ -1,17 +1,28 @@
 import { z } from "zod";
 
+function parseUrl(value: string) {
+  try {
+    return new URL(value);
+  } catch {
+    return null;
+  }
+}
+
 // Tile links are rendered as hrefs, so a javascript: URL would run in the viewer's browser.
+// A login part (user@ or user:pass@) is refused too: browsers treat everything before "@" as a
+// user name, so a typo like https://app@example.com silently opens example.com instead.
 const webUrl = z
   .string()
   .trim()
   .max(500)
   .refine((value) => {
-    try {
-      return ["http:", "https:"].includes(new URL(value).protocol);
-    } catch {
-      return false;
-    }
-  }, "Must be a full http or https address");
+    const url = parseUrl(value);
+    return url !== null && ["http:", "https:"].includes(url.protocol);
+  }, "Must be a full http or https address")
+  .refine((value) => {
+    const url = parseUrl(value);
+    return url === null || (url.username === "" && url.password === "");
+  }, 'Must not contain "@" before the address. Did you mean a "." there?');
 
 export const appInput = z.object({
   name: z.string().trim().min(1, "Name is required").max(80),

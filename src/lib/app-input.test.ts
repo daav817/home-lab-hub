@@ -25,6 +25,23 @@ describe("appInput", () => {
     },
   );
 
+  it.each([
+    "https://virus-scan@energiapower.llc",
+    "https://user:secret@photos.energiapower.llc",
+  ])("rejects %s because of the login part", (url) => {
+    const result = appInput.safeParse({ ...valid, url });
+    expect(result.success).toBe(false);
+    expect(result.error?.issues[0].message).toContain('"@"');
+  });
+
+  it("rejects a login part in the status address too", () => {
+    expect(appInput.safeParse({ ...valid, statusUrl: "http://x@server.ns.svc" }).success).toBe(false);
+  });
+
+  it("still accepts an @ in the path or query", () => {
+    expect(appInput.safeParse({ ...valid, url: "https://photos.energiapower.llc/u/@me?to=a@b" }).success).toBe(true);
+  });
+
   it("rejects a non-web status address", () => {
     expect(appInput.safeParse({ ...valid, statusUrl: "gopher://x" }).success).toBe(false);
   });
