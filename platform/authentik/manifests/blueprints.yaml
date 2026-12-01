@@ -685,6 +685,38 @@ data:
           group: !Find [authentik_core.group, [name, authentik Admins]]
           order: 0
 
+      # Virus Scan & AV Hub (virus-scan namespace): no login of its own, admins only, behind
+      # Authentik forward auth. Endpoint agents (/api/agent/*) authenticate via per-device
+      # Bearer tokens, and /api/health/summary serves the home-lab-hub status check.
+      - id: virus-scan-provider
+        model: authentik_providers_proxy.proxyprovider
+        identifiers:
+          name: virus-scan
+        attrs:
+          mode: forward_single
+          external_host: https://virus-scan.energiapower.llc
+          skip_path_regex: |
+            ^/api/agent/.*
+            ^/api/health/summary$
+          authorization_flow: !Find [authentik_flows.flow, [slug, default-provider-authorization-implicit-consent]]
+          invalidation_flow: !Find [authentik_flows.flow, [slug, default-provider-invalidation-flow]]
+
+      - id: virus-scan-application
+        model: authentik_core.application
+        identifiers:
+          slug: virus-scan
+        attrs:
+          name: Virus Scan
+          provider: !KeyOf virus-scan-provider
+          meta_launch_url: https://virus-scan.energiapower.llc
+          policy_engine_mode: any
+
+      - model: authentik_policies.policybinding
+        identifiers:
+          target: !KeyOf virus-scan-application
+          group: !Find [authentik_core.group, [name, authentik Admins]]
+          order: 0
+
       # Every provider of this kind must be listed here.
       - model: authentik_outposts.outpost
         identifiers:
@@ -701,3 +733,4 @@ data:
             - !KeyOf alertmanager-provider
             - !KeyOf frigate-provider
             - !KeyOf headlamp-provider
+            - !KeyOf virus-scan-provider
