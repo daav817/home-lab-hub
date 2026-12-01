@@ -1,7 +1,7 @@
 # Adds the volumes worth backing up to the nightly backup. They also keep the default
 # group, because Longhorn only gives default jobs to volumes with no job of their own.
 # Volumes added later by their own app manifests (MeshCentral, Frigate, Home Assistant, clip
-# keeper, Petros) aren't listed here. This only adds labels; to take a volume out, run
+# keeper, Petros, Virus Scan) aren't listed here. This only adds labels; to take a volume out, run
 #   kubectl label volume.longhorn.io/<volume> -n longhorn-system recurring-job-group.longhorn.io/critical-data-
 #
 # Run from the repo root: powershell -ExecutionPolicy Bypass -File scripts\label-backup-volumes.ps1

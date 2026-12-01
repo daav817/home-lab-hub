@@ -687,7 +687,8 @@ data:
 
       # Virus Scan & AV Hub (virus-scan namespace): no login of its own, admins only, behind
       # Authentik forward auth. Endpoint agents (/api/agent/*) authenticate via per-device
-      # Bearer tokens, and /api/health/summary serves the home-lab-hub status check.
+      # Bearer tokens. /api/health/summary is not skipped: the hub status light reads it in-cluster
+      # (http://server.virus-scan.svc.cluster.local:8000/api/health/summary).
       - id: virus-scan-provider
         model: authentik_providers_proxy.proxyprovider
         identifiers:
@@ -697,7 +698,6 @@ data:
           external_host: https://virus-scan.energiapower.llc
           skip_path_regex: |
             ^/api/agent/.*
-            ^/api/health/summary$
           authorization_flow: !Find [authentik_flows.flow, [slug, default-provider-authorization-implicit-consent]]
           invalidation_flow: !Find [authentik_flows.flow, [slug, default-provider-invalidation-flow]]
 

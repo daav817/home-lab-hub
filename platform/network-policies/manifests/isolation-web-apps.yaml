@@ -12,7 +12,8 @@
 # staged copies (the Argo app doesn't prune):
 #   kubectl -n <ns> delete stagedkubernetesnetworkpolicies.projectcalico.org --all
 #
-# Enforced: pdf-edit, energia-web, godseye (2026-11-13). Everything else is still staged (ebroker added staged 2026-11-17, virus-scan added staged 2026-12-01).
+# Enforced: pdf-edit, energia-web, godseye (2026-11-13), virus-scan (2026-12-01). Everything else is still staged
+# (ebroker added staged 2026-11-17).
 #
 # Notes that apply to all files:
 # - Kubernetes NetworkPolicies add up: a pod is allowed whatever any policy selecting it allows.
@@ -303,13 +304,16 @@ spec:
             cidr: 0.0.0.0/0
             except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, 100.64.0.0/10]
 ---
-# ---------------------------------------------------------------- virus-scan (staged, 2026-12-01)
+# ---------------------------------------------------------------- virus-scan (enforced 2026-12-01)
 # Hybrid AV platform: web (port 80), server (port 8000), worker (NAS RO scanner), clamav (3310
 # strictly internal), postgres (5432 strictly internal). Reached via Traefik (Authentik forward
 # auth + /api/agent/* Bearer auth) and the hub (status light). Outbound internet for freshclam
 # signature updates and daily YARA-Forge/Abuse.ch rule syncs.
-apiVersion: projectcalico.org/v3
-kind: StagedKubernetesNetworkPolicy
+# Enforced from day one because the server treats X-authentik-* request headers as proof of login:
+# only Traefik (which sets them from Authentik) and the hub may reach web and server. Any other pod
+# could otherwise forge the header and use the admin API.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
 metadata:
   name: default-deny
   namespace: virus-scan
@@ -317,8 +321,8 @@ spec:
   podSelector: {}
   policyTypes: ["Ingress", "Egress"]
 ---
-apiVersion: projectcalico.org/v3
-kind: StagedKubernetesNetworkPolicy
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
 metadata:
   name: allow-dns
   namespace: virus-scan
@@ -331,8 +335,8 @@ spec:
           podSelector: {matchLabels: {k8s-app: kube-dns}}
       ports: [{port: 53, protocol: UDP}, {port: 53, protocol: TCP}]
 ---
-apiVersion: projectcalico.org/v3
-kind: StagedKubernetesNetworkPolicy
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
 metadata:
   name: allow-within-virus-scan
   namespace: virus-scan
@@ -346,8 +350,8 @@ spec:
     - to:
         - podSelector: {}
 ---
-apiVersion: projectcalico.org/v3
-kind: StagedKubernetesNetworkPolicy
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
 metadata:
   name: allow-virus-scan-web
   namespace: virus-scan
@@ -360,8 +364,8 @@ spec:
         - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: hub}}
       ports: [{port: 80, protocol: TCP}]
 ---
-apiVersion: projectcalico.org/v3
-kind: StagedKubernetesNetworkPolicy
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
 metadata:
   name: allow-virus-scan-server
   namespace: virus-scan
@@ -374,8 +378,8 @@ spec:
         - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: hub}}
       ports: [{port: 8000, protocol: TCP}]
 ---
-apiVersion: projectcalico.org/v3
-kind: StagedKubernetesNetworkPolicy
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
 metadata:
   name: allow-virus-scan-internet
   namespace: virus-scan

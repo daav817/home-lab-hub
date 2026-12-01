@@ -16,6 +16,7 @@ const names: Record<string, string> = {
   "hub/data-hub-postgres-0": "Hub database",
   "investco/investco-postgres-pvc": "Investco database",
   "monitoring/kube-prometheus-stack-grafana": "Grafana dashboards",
+  "virus-scan/postgres-data": "Virus Scan database",
 };
 
 export type Volume = {
