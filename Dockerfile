@@ -25,7 +25,9 @@ ENV NEXT_TELEMETRY_DISABLED=1
 
 # ffmpeg converts router media browsers can't play (WMA, AVI, MTS...) while it streams
 # (src/lib/convert.ts, /api/files/play).
-RUN apk add --no-cache ffmpeg
+# apk upgrade first: Alpine often ships security fixes (e.g. OpenSSL) before the node image
+# is rebuilt, and the Trivy step in CI fails the build on fixable HIGH/CRITICAL findings.
+RUN apk upgrade --no-cache && apk add --no-cache ffmpeg
 
 RUN addgroup --system --gid 1001 nodejs
 RUN adduser --system --uid 1001 nextjs
