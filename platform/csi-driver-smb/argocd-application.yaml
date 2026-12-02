@@ -1,0 +1,50 @@
+# SMB/CIFS volume driver, used by the Virus Scan worker to mount the router's shares read-only
+# (virus-scan repo, k8s/nas-storage.yaml). Nothing else uses it yet.
+#
+# Applied once by hand: kubectl apply -f platform/csi-driver-smb/argocd-application.yaml
+#
+# The mounts are made by the node, not the pod, so the virus-scan network policies don't apply
+# to them: the router sees the node's own address (192.168.1.101/.102). The router's Auto Block
+# bans an address after repeated failed logins, so test a new login once by hand before any PV
+# uses it (see the virus-scan repo's scripts/test-nas-login.ps1).
+#
+# Both parts stay off the control plane (openclaw has no spare memory); the node part runs only
+# where pods can mount shares, and Windows nodes don't exist here.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: csi-driver-smb
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://raw.githubusercontent.com/kubernetes-csi/csi-driver-smb/master/charts
+    chart: csi-driver-smb
+    targetRevision: 1.20.4
+    helm:
+      releaseName: csi-driver-smb
+      valuesObject:
+        windows:
+          enabled: false
+        controller:
+          affinity:
+            nodeAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                nodeSelectorTerms:
+                  - matchExpressions:
+                      - {key: node-role.kubernetes.io/control-plane, operator: DoesNotExist}
+        node:
+          affinity:
+            nodeAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                nodeSelectorTerms:
+                  - matchExpressions:
+                      - {key: node-role.kubernetes.io/control-plane, operator: DoesNotExist}
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: kube-system
+  syncPolicy:
+    automated:
+      selfHeal: true
