@@ -1,0 +1,44 @@
+name: Weekly image scan
+
+# Scans every image the cluster runs (platform/image-scan/images.txt plus the images pinned in
+# this repo) for HIGH/CRITICAL vulnerabilities that have a fix, and keeps one GitHub issue
+# (label "image-scan") up to date. You get an email when the issue opens or when new findings
+# appear, not for an unchanged backlog. See scripts/image-scan.py.
+#
+# Runs on GitHub's machines (nothing in the cluster), Monday 13:00 UTC (8 AM Eastern), after
+# Renovate's Saturday pull requests and Sunday's rebuild checks.
+
+"on":
+  schedule:
+    - cron: "0 13 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: read
+  issues: write
+
+concurrency:
+  group: image-scan
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Lets Trivy read this account's GHCR images that grant this repo access.
+      - name: Log in to GHCR
+        uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Scan images and update the issue
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 scripts/image-scan.py
