@@ -1,7 +1,25 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["config:recommended", "helpers:pinGitHubActionDigests"],
+  "extends": [
+    "config:recommended",
+    "helpers:pinGitHubActionDigests"
+  ],
   "minimumReleaseAge": "7 days",
-  "schedule": ["before 6am on saturday"],
-  "ignoreDeps": ["ghcr.io/daav817/home-lab-hub"]
+  "schedule": [
+    "before 6am on saturday"
+  ],
+  "ignoreDeps": [
+    "ghcr.io/daav817/home-lab-hub"
+  ],
+  "kubernetes": {
+    "managerFilePatterns": [
+      "/^platform/.+\\.ya?ml$/",
+      "/^k8s/.+\\.ya?ml$/"
+    ]
+  },
+  "argocd": {
+    "managerFilePatterns": [
+      "/^platform/.+/argocd-application\\.ya?ml$/"
+    ]
+  }
 }
