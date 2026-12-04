@@ -3,6 +3,9 @@ name: Build and Deploy home-lab-hub
 # Every push to main runs CI, builds the image, scans it, uploads it to GHCR with
 # a version tag and pins that tag in k8s/kustomization.yaml. Argo CD (app
 # "home-lab-hub") sees the pinned tag and rolls it out to the home lab.
+#
+# Every Sunday 14:00 UTC (9 AM Eastern) it scans the running image instead, and rebuilds and
+# rolls out only if a security fix is available (meshcentral-image.yml runs 30 minutes later).
 
 "on":
   push:
@@ -12,6 +15,8 @@ name: Build and Deploy home-lab-hub
       - "**.md"
       - "platform/**"
       - "scripts/**"
+  schedule:
+    - cron: "0 14 * * 0"
   workflow_dispatch:
 
 permissions:
@@ -23,11 +28,44 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Weekly (schedule only): scan the image the cluster is running with a fresh vulnerability
+  # database. The rest of the workflow only runs if Trivy finds a fixable HIGH/CRITICAL issue;
+  # the rebuild then skips the build cache so it picks up the latest Alpine security updates.
+  check:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-24.04
+    outputs:
+      rebuild: ${{ steps.decide.outputs.rebuild }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Log in to GHCR
+        uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Scan the running image (Trivy)
+        id: scan
+        continue-on-error: true
+        run: |
+          TAG=$(grep -oP 'newTag: "\K[^"]+' k8s/kustomization.yaml)
+          scripts/trivy-scan.sh "ghcr.io/daav817/home-lab-hub:$TAG"
+
+      - name: Decide whether to rebuild
+        id: decide
+        run: echo "rebuild=${{ steps.scan.outcome == 'failure' }}" >> "$GITHUB_OUTPUT"
+
   ci:
+    needs: check
+    if: ${{ !cancelled() && (github.event_name != 'schedule' || needs.check.outputs.rebuild == 'true') }}
     uses: ./.github/workflows/ci.yml
 
   build-and-push:
     needs: ci
+    if: ${{ !cancelled() && needs.ci.result == 'success' }}
     runs-on: ubuntu-24.04
 
     steps:
@@ -56,6 +94,8 @@ jobs:
           context: .
           file: Dockerfile
           load: true
+          pull: ${{ github.event_name == 'schedule' }}
+          no-cache: ${{ github.event_name == 'schedule' }}
           tags: home-lab-hub:scan
           cache-from: type=gha
           cache-to: type=gha,mode=max
@@ -63,10 +103,7 @@ jobs:
             APP_VERSION=${{ steps.version.outputs.TAG }}
 
       - name: Scan image for known vulnerabilities (Trivy)
-        run: |
-          docker save home-lab-hub:scan -o image.tar
-          docker run --rm -v "$PWD/image.tar:/image.tar:ro" aquasec/trivy:0.76.1 \
-            image --input /image.tar --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1
+        run: scripts/trivy-scan.sh home-lab-hub:scan
 
       - name: Build and push to GHCR
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
