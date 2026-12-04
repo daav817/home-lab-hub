@@ -33,7 +33,7 @@ jobs:
   # the rebuild then skips the build cache so it picks up the latest Alpine security updates.
   check:
     if: github.event_name == 'schedule'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     outputs:
       rebuild: ${{ steps.decide.outputs.rebuild }}
     steps:
@@ -66,7 +66,7 @@ jobs:
   build-and-push:
     needs: ci
     if: ${{ !cancelled() && needs.ci.result == 'success' }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
 
     steps:
       - name: Checkout code
