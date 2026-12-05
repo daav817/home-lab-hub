@@ -1,0 +1,45 @@
+# TEMPORARY (owner, 2026-12-05): ebroker migrates data from energia-app's database while both are in
+# use (ebroker Settings -> Tools -> "Migrate from Energia", run as a job by ebroker-worker). ebroker
+# will replace energia; when it does, remove all of this:
+#   1. delete this file and push (Argo prunes nothing: also kubectl delete the two policies);
+#   2. drop the database login:
+#        kubectl -n default exec energia-postgres-0 -- psql -U energia -d energia_db \
+#          -c "DROP OWNED BY ebroker_migrator; DROP ROLE ebroker_migrator;"
+#   3. remove ENERGIA_SOURCE_URL from ebroker's sealed secret and ENERGIA_MIGRATION_ENABLED from its
+#      prod overlay (ebroker-ai);
+#   4. remove the Settings button (ebroker-ai lib/import/energia).
+#
+# Only ebroker-worker, only to energia-postgres, only port 5432. ebroker-app never holds the login.
+# The login itself (ebroker_migrator) is read-only: SELECT only, read-only sessions, 2 connections
+# (ebroker-ai scripts/ops/create-energia-reader.mjs).
+#
+# Energia's side is ENFORCED: allow-energia-postgres (isolation-core.yaml) already admits only the
+# energia app, and Kubernetes network policies add up, so this one adds ebroker-worker and nothing
+# else. ebroker's side stays staged until the ebroker namespace is enforced.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-ebroker-migration
+  namespace: default
+spec:
+  podSelector: {matchLabels: {app: energia-postgres}}
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: ebroker}}
+          podSelector: {matchLabels: {app.kubernetes.io/name: ebroker-worker}}
+      ports: [{port: 5432, protocol: TCP}]
+---
+apiVersion: projectcalico.org/v3
+kind: StagedKubernetesNetworkPolicy
+metadata:
+  name: allow-energia-migration
+  namespace: ebroker
+spec:
+  podSelector: {matchLabels: {app.kubernetes.io/name: ebroker-worker}}
+  policyTypes: ["Egress"]
+  egress:
+    - to:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: default}}
+          podSelector: {matchLabels: {app: energia-postgres}}
+      ports: [{port: 5432, protocol: TCP}]

@@ -1,0 +1,16 @@
+# Traefik (Helm, installed by hand, not Argo): release traefik in namespace traefik, chart
+# traefik/traefik 41.1.1. Upgrade with:
+#   helm upgrade traefik traefik/traefik -n traefik --version 41.1.1 -f platform/traefik/values.yaml
+# Until 2026-12-05 these values lived only in the cluster (helm get values traefik -n traefik).
+ports:
+  web:
+    http:
+      redirections:
+        entryPoint:
+          scheme: https
+          to: websecure
+global:
+  # No call to Traefik's servers for new versions (Renovate and the weekly image scan cover
+  # updates). Network isolation blocks Traefik's internet access, so the check would only fail.
+  checkNewVersion: false
+  sendAnonymousUsage: false

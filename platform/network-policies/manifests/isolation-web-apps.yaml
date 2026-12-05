@@ -304,6 +304,26 @@ spec:
             cidr: 0.0.0.0/0
             except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, 100.64.0.0/10]
 ---
+# Nightly backup (label from ebroker-ai 2026-12-05; installs age/rclone with apk at run time) and
+# the owner's one-off ops pods (create-tenant can send the sign-in email through Resend): HTTPS only.
+# The migration Job needs none (Prisma's update check is off in the image).
+apiVersion: projectcalico.org/v3
+kind: StagedKubernetesNetworkPolicy
+metadata:
+  name: allow-ebroker-jobs-https
+  namespace: ebroker
+spec:
+  podSelector:
+    matchExpressions:
+      - {key: app.kubernetes.io/name, operator: In, values: [ebroker-backup, ebroker-ops]}
+  policyTypes: ["Egress"]
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, 100.64.0.0/10]
+      ports: [{port: 443, protocol: TCP}]
+---
 # ---------------------------------------------------------------- virus-scan (enforced 2026-12-01)
 # Hybrid AV platform: web (port 80), server (port 8000), worker (NAS RO scanner), clamav (3310
 # strictly internal), postgres (5432 strictly internal). Reached via Traefik (Authentik forward

@@ -72,8 +72,11 @@ spec:
             cidr: 0.0.0.0/0
             except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, 100.64.0.0/10]
 ---
-apiVersion: projectcalico.org/v3
-kind: StagedKubernetesNetworkPolicy
+# ENFORCED 2026-12-05 ahead of the rest of 'default': energia's database admits only the energia
+# app (30 days of flows: no other client). ebroker-worker is added, temporarily, by
+# ebroker-energia-migration.yaml. Restore tests use kubectl exec, not the network.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
 metadata:
   name: allow-energia-postgres
   namespace: default
