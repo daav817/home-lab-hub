@@ -132,7 +132,11 @@ data:
           - dog
           - cat
 
-    # Only keep video around activity: alerts for 30 days, other detections for 14.
+    # Only keep video around activity: alerts for 18 days, other detections for 14. About 4.5 GB a
+    # day, so 18 days fits the 100 GiB frigate-media volume (30 days needed ~135 GB; owner chose
+    # shorter history over a bigger volume, 2026-12-06).
+    # The live copy is /config/config.yml on frigate-config (this seed is only used when it's
+    # missing): change both.
     record:
       enabled: true
       continuous:
@@ -141,7 +145,7 @@ data:
         days: 0
       alerts:
         retain:
-          days: 30
+          days: 18
           mode: motion
       detections:
         retain:
