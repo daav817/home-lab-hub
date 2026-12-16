@@ -44,3 +44,8 @@ read:
   replicas: 0
 write:
   replicas: 0
+
+# In-memory cache of log chunks (memcached). The chart's default reserves 9.6 GiB of worker-02's
+# 15.5 GiB and keeps growing towards 8 GiB; this log volume needs far less (2026-12-16).
+chunksCache:
+  allocatedMemory: 512 # MB; the pod reserves and is limited to 1.2x this
