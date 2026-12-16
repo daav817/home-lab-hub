@@ -1,0 +1,9 @@
+# Longhorn (replicated storage). Installed by hand with Helm, not Argo. Apply with:
+#   helm upgrade longhorn longhorn/longhorn --version 1.11.1 -n longhorn-system -f platform/longhorn/values.yaml
+defaultSettings:
+  defaultReplicaCount: 2 # volumes made in the Longhorn UI
+
+# Volumes made through the "longhorn" storage class. Two copies, because openclaw's share of the
+# storage is fully allocated and a third copy has nowhere to go (2026-12-16). Only affects new volumes.
+persistence:
+  defaultClassReplicaCount: 2

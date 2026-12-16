@@ -138,7 +138,7 @@
     <tr><td><b>Least privilege for the internet-facing portal</b></td><td>The hub can <i>read</i> backup state and <i>create</i> snapshots and backups, but cannot delete or restore. Destructive storage operations stay in Longhorn behind a step-up 2FA flow.</td></tr>
     <tr><td><b>Recoverability is tested, not assumed</b></td><td>Nightly Longhorn backups to separate hardware, plus scripted restore tests that compare restored data against live data.</td></tr>
     <tr><td><b>Supply-chain hygiene</b></td><td>Actions pinned by commit SHA; images pinned by tag or digest; third-party HA integrations installed by pinned version and SHA-256; Trivy, Gitleaks and Semgrep in CI.</td></tr>
-    <tr><td><b>Commodity hardware, graceful degradation</b></td><td>Three nodes with Longhorn 3-replica volumes for important data; cheaper single-replica class (<code>longhorn-single</code>) for bulk, re-creatable data such as camera media.</td></tr>
+    <tr><td><b>Commodity hardware, graceful degradation</b></td><td>Three nodes with replicated Longhorn volumes for important data (3 copies on older volumes, 2 on new ones since Dec 16, 2026, because openclaw's share of the storage is fully allocated); cheaper single-replica class (<code>longhorn-single</code>) for bulk, re-creatable data such as camera media.</td></tr>
   </table>
 </div>
 
@@ -188,7 +188,7 @@
     <tr><td><b>Calico</b></td><td>v3.31.2</td><td>Tigera operator</td><td>CNI and NetworkPolicy enforcement. Pod CIDR 10.42.0.0/16. Autodetection pinned to the primary LAN CIDR.</td></tr>
     <tr><td><b>MetalLB</b></td><td>v0.14.8</td><td>Manifests</td><td>Layer-2 LoadBalancer IPs from .240–.250 (outside the router's DHCP range).</td></tr>
     <tr><td><b>Traefik</b></td><td>v3.7.9 (chart 41.1.1)</td><td>Helm</td><td>Ingress controller on .243. Middlewares for Authentik ForwardAuth. Serves HTTPS internally with its default certificate, which the tunnel trusts with verification disabled.</td></tr>
-    <tr><td><b>Longhorn</b></td><td>v1.11.1</td><td>Helm</td><td>Replicated block storage. Classes: <code>longhorn</code> (3 replicas), <code>longhorn-single</code> (1), <code>longhorn-static</code>, plus <code>local-path</code>. Classes are set explicitly on every PVC.</td></tr>
+    <tr><td><b>Longhorn</b></td><td>v1.11.1</td><td>Helm (<code>platform/longhorn/values.yaml</code>)</td><td>Replicated block storage. Classes: <code>longhorn</code> (2 replicas for new volumes; older ones keep 3), <code>longhorn-single</code> (1), <code>longhorn-static</code>, plus <code>local-path</code>. Classes are set explicitly on every PVC.</td></tr>
     <tr><td><b>Argo CD</b></td><td>v3.3.8</td><td>Manifests</td><td>GitOps controller, 13 Applications (§8). UI at <code>argocd.192.168.1.243.nip.io</code> (LAN only).</td></tr>
     <tr><td><b>Argo CD Image Updater</b></td><td>v1.1.1</td><td>Manifests</td><td>Used by Energia and Godseye only: watches GHCR and writes image overrides into the Argo Application.</td></tr>
     <tr><td><b>Sealed Secrets</b></td><td>chart 2.22.0</td><td>Argo CD (Helm source)</td><td>Controller in <code>kube-system</code>. Sealing key backed up offline in an encrypted archive. Never committed.</td></tr>
