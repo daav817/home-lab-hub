@@ -116,6 +116,12 @@ spec:
         - ipBlock: {cidr: 192.168.1.0/24}   # LAN, LoadBalancer 192.168.1.242
       ports: [{port: 3000, protocol: TCP}]
   egress:
+    # Contact messages and reminders are saved in the energia_web database (2026-12-16: this rule was
+    # missing, so both forms failed). The database's side is allow-energia-postgres, isolation-core.yaml.
+    - to:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: default}}
+          podSelector: {matchLabels: {app: energia-postgres}}
+      ports: [{port: 5432, protocol: TCP}]
     - to:
         - ipBlock:
             cidr: 0.0.0.0/0

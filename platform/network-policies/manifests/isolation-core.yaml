@@ -73,7 +73,7 @@ spec:
             except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, 100.64.0.0/10]
 ---
 # ENFORCED 2026-12-05 ahead of the rest of 'default': energia's database admits only the energia
-# app (30 days of flows: no other client). ebroker-worker is added, temporarily, by
+# app and the public website (its contact and reminder forms; added 2026-12-16). ebroker-worker is added, temporarily, by
 # ebroker-energia-migration.yaml. Restore tests use kubectl exec, not the network.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -86,6 +86,8 @@ spec:
   ingress:
     - from:
         - podSelector: {matchLabels: {app: energia}}
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: energia-web}}
+          podSelector: {matchLabels: {app.kubernetes.io/name: energia-website}}
       ports: [{port: 5432, protocol: TCP}]
 ---
 apiVersion: projectcalico.org/v3
