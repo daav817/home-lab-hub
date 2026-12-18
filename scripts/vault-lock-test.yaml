@@ -1,4 +1,4 @@
-# Bucket lock test: proves the 35-day R2 lock on vault/ refuses deletes, even with the cluster's own
+# Bucket lock test: proves the 28-day R2 lock on vault/ refuses deletes, even with the cluster's own
 # R2 key. Writes a tiny marker into vault/lock-test/ and tries to delete it; ends LOCK-TEST-PASSED.
 # Run after adding the lock rule in Cloudflare, and every few months:
 #   kubectl delete job vault-lock-test -n longhorn-system --ignore-not-found

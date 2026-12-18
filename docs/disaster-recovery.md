@@ -10,7 +10,7 @@ if the house is lost, this repo on GitHub is where you'll read it (phone or any 
 | Live volumes (2–3 replicas) | the three nodes | yes | everything running |
 | Longhorn backups, 14 nights | router `k8s-storage-folder` | yes | the 18 `critical-data` volumes |
 | **Off-site copy** | Cloudflare R2 `home-lab-backups/home-lab`, rclone crypt | **no** | the router's backup store, plus 30 days of etcd snapshots |
-| **Locked weekly copy** | R2 `vault/<date>/`, bucket lock 35 days | **no**, and it can't be deleted even with the cluster's R2 key | the backup store + etcd, every Sunday, about 5 copies |
+| **Locked weekly copy** | R2 `vault/<date>/`, bucket lock 28 days | **no**, and it can't be deleted even with the cluster's R2 key | the backup store + etcd, every Sunday, up to 5 copies (4 weeks back) |
 | **Recovery kit** (`home-lab-recovery-kit-<date>.7z`) | KeePassXC attachment, cloud drive, USB in the safe | **no** | every key and setting that isn't in git (below) |
 | Code and manifests | GitHub | no | every app and platform manifest, sealed secrets |
 | Photos, video, music | router drive 1 + `media-backup` on drive 2 | yes | the family media |
