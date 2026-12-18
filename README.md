@@ -41,7 +41,10 @@ Run these once, in order, from this folder.
        Select-String "name: sealed-secrets-key" sealed-secrets-key.yaml
 
    The controller creates a new key every 30 days, so repeat this backup after adding
-   new sealed secrets.
+   new sealed secrets. Since 2026-12-18 this is done by `scripts/export-recovery-kit.ps1`,
+   which also saves the k3s token and every other key needed after a total loss, and the
+   `RecoveryKitOutOfDate` alert emails when a new key appears. See
+   [docs/disaster-recovery.md](docs/disaster-recovery.md).
 
 5. Install the free [Renovate GitHub App](https://github.com/apps/renovate) on this repo.
 

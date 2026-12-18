@@ -1,0 +1,184 @@
+# Off-site restore test: proves the R2 copy can bring everything back without the router's copy.
+# Downloads and decrypts every Longhorn backup file from R2 and compares it byte-for-byte with the
+# router, then downloads the newest etcd snapshot and checks it opens as an etcd database.
+# Reads only; changes nothing. Generated from platform/longhorn-backup/manifests/offsite-backup.yaml
+# (same secrets and settings). Ends with RESTORE-TEST-PASSED in the log.
+#
+#   kubectl delete job offsite-restore-test -n longhorn-system --ignore-not-found
+#   kubectl apply -f scripts/offsite-restore-test.yaml
+#   kubectl logs -n longhorn-system job/offsite-restore-test -f
+# Run it every few months, and after any change to the off-site job.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: offsite-restore-test
+  namespace: longhorn-system
+data:
+  restore-test.sh: '#!/bin/sh
+
+    set -eu
+
+    # Passwords are handed to rclone in its obscured form and the plain copies dropped.
+
+    RCLONE_CONFIG_ROUTER_PASS="$(rclone obscure "$CIFS_PASSWORD")"
+
+    RCLONE_CONFIG_OFFSITE_PASSWORD="$(rclone obscure "$CRYPT_PASSWORD")"
+
+    RCLONE_CONFIG_OFFSITE_PASSWORD2="$(rclone obscure "$CRYPT_SALT")"
+
+    RCLONE_CONFIG_OFFSITE_REMOTE="r2:${R2_BUCKET}/home-lab"
+
+    export RCLONE_CONFIG_ROUTER_PASS RCLONE_CONFIG_OFFSITE_PASSWORD RCLONE_CONFIG_OFFSITE_PASSWORD2 RCLONE_CONFIG_OFFSITE_REMOTE
+
+    unset CIFS_PASSWORD CRYPT_PASSWORD CRYPT_SALT
+
+
+    flags="--fast-list --stats 5m --stats-one-line --stats-log-level NOTICE"
+
+
+    echo "1/2 byte-for-byte: download every off-site Longhorn file, decrypt it, compare with the router"
+
+    rclone check router:k8s-storage-folder offsite:longhorn --exclude "#recycle/**" --one-way --download --transfers 8 $flags
+
+
+    echo "2/2 the newest etcd snapshot downloads, decrypts and opens"
+
+    newest=$(rclone lsf offsite:etcd --files-only --format tp | sort | tail -1 | cut -d'';'' -f2)
+
+    [ -n "$newest" ] || { echo "no etcd snapshot off-site"; exit 1; }
+
+    echo "newest: $newest"
+
+    rclone copyto "offsite:etcd/$newest" /tmp/snap.zip
+
+    unzip -t /tmp/snap.zip
+
+    magic=$(unzip -p /tmp/snap.zip | head -c 20 | tail -c 4 | od -An -tx1 | tr -d '' \n'')
+
+    echo "bbolt magic: $magic"
+
+    [ "$magic" = "edda0ced" ] || { echo "not an etcd (bbolt) database"; exit 1; }
+
+    rm -f /tmp/snap.zip
+
+    echo RESTORE-TEST-PASSED
+
+    '
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: offsite-restore-test
+  namespace: longhorn-system
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 21600
+  ttlSecondsAfterFinished: 86400
+  template:
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      nodeSelector:
+        kubernetes.io/hostname: openclaw
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: restore-test
+        image: rclone/rclone:1.69.1
+        command:
+        - sh
+        - /script/restore-test.sh
+        env:
+        - name: HOME
+          value: /tmp
+        - name: RCLONE_CONFIG
+          value: /tmp/rclone.conf
+        - name: RCLONE_CONFIG_ROUTER_TYPE
+          value: smb
+        - name: RCLONE_CONFIG_ROUTER_HOST
+          value: 192.168.1.1
+        - name: RCLONE_CONFIG_ROUTER_USER
+          valueFrom:
+            secretKeyRef:
+              name: cifs-secret
+              key: CIFS_USERNAME
+        - name: CIFS_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: cifs-secret
+              key: CIFS_PASSWORD
+        - name: RCLONE_CONFIG_R2_TYPE
+          value: s3
+        - name: RCLONE_CONFIG_R2_PROVIDER
+          value: Cloudflare
+        - name: RCLONE_CONFIG_R2_NO_CHECK_BUCKET
+          value: 'true'
+        - name: RCLONE_CONFIG_R2_ENDPOINT
+          valueFrom:
+            secretKeyRef:
+              name: offsite-backup
+              key: R2_ENDPOINT
+        - name: RCLONE_CONFIG_R2_ACCESS_KEY_ID
+          valueFrom:
+            secretKeyRef:
+              name: offsite-backup
+              key: R2_ACCESS_KEY_ID
+        - name: RCLONE_CONFIG_R2_SECRET_ACCESS_KEY
+          valueFrom:
+            secretKeyRef:
+              name: offsite-backup
+              key: R2_SECRET_ACCESS_KEY
+        - name: R2_BUCKET
+          valueFrom:
+            secretKeyRef:
+              name: offsite-backup
+              key: R2_BUCKET
+        - name: RCLONE_CONFIG_OFFSITE_TYPE
+          value: crypt
+        - name: RCLONE_CONFIG_OFFSITE_FILENAME_ENCRYPTION
+          value: standard
+        - name: RCLONE_CONFIG_OFFSITE_DIRECTORY_NAME_ENCRYPTION
+          value: 'true'
+        - name: CRYPT_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: offsite-backup
+              key: CRYPT_PASSWORD
+        - name: CRYPT_SALT
+          valueFrom:
+            secretKeyRef:
+              name: offsite-backup
+              key: CRYPT_SALT
+        resources:
+          requests:
+            cpu: 50m
+            memory: 64Mi
+          limits:
+            memory: 512Mi
+        securityContext:
+          runAsUser: 0
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+            - ALL
+        volumeMounts:
+        - name: script
+          mountPath: /script
+        - name: etcd-snapshots
+          mountPath: /etcd-snapshots
+          readOnly: true
+        - name: tmp
+          mountPath: /tmp
+      volumes:
+      - name: script
+        configMap:
+          name: offsite-restore-test
+      - name: etcd-snapshots
+        hostPath:
+          path: /var/lib/rancher/k3s/server/db/snapshots
+          type: Directory
+      - name: tmp
+        emptyDir:
+          sizeLimit: 512Mi

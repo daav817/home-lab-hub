@@ -221,3 +221,30 @@ spec:
             severity: warning
           annotations:
             summary: The off-site backup is switched on but has never finished successfully.
+        # Sealed Secrets makes a new key every 30 days. The recovery kit (scripts/export-recovery-kit.ps1)
+        # must hold every key, or secrets sealed since the last export can't be unlocked after a total loss.
+        # The script recreates the ConfigMap kube-system/recovery-kit-exported, so its creation time is the
+        # export time. Fires when a key is newer than the last export, or no export was ever recorded.
+        - alert: RecoveryKitOutOfDate
+          expr: >-
+            max(kube_secret_created{namespace="kube-system",secret=~"sealed-secrets-key.*"})
+            > on() (max(kube_configmap_created{namespace="kube-system",configmap="recovery-kit-exported"}) or on() vector(0))
+          for: 1h
+          labels:
+            severity: warning
+          annotations:
+            summary: >-
+              The disaster-recovery kit is missing the newest Sealed Secrets key (or was never made).
+              Run scripts/export-recovery-kit.ps1 from the home-lab-hub repo and store the new kit
+              away from the router.
+        # The kit also holds every hand-made secret (app keys, repo logins), which change now and then.
+        - alert: RecoveryKitOld
+          expr: >-
+            time() - max(kube_configmap_created{namespace="kube-system",configmap="recovery-kit-exported"}) > 90 * 86400
+          for: 1h
+          labels:
+            severity: warning
+          annotations:
+            summary: >-
+              The disaster-recovery kit is over 90 days old. Run scripts/export-recovery-kit.ps1 and
+              scripts/rehearse-rebuild.ps1 again, and replace the stored copies.
