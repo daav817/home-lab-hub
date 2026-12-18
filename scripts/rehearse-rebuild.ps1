@@ -148,7 +148,9 @@ try {
 
   Write-Host "4/5 Restoring it into a throwaway k3s $k3sVersion in Docker"
   $image = "rancher/k3s:" + ($k3sVersion -replace '\+', '-')
-  $common = @("--privileged", "--env-file", "$work\token.env", "-v", "$name-data:/var/lib/rancher/k3s", "-v", "${work}\snap:/snap:ro", $image, "server",
+  $common = @("--privileged", "--env-file", "$work\token.env", "-v", "$name-data:/var/lib/rancher/k3s", "-v", "${work}\snap:/snap:ro",
+              # k3s opens a zipped snapshot under its own snapshot folder (server/db/snapshots + the path given), so mount it there too, writable: it unzips next to the zip.
+              "-v", "${work}\snap:/var/lib/rancher/k3s/server/db/snapshots/snap", $image, "server",
               "--disable-agent", "--disable", "traefik,servicelb,metrics-server,local-storage")
   docker run --name "$name" @common "--cluster-reset" "--cluster-reset-restore-path=/snap/$snapName" 2>&1 |
     Select-String -Pattern "restart without --cluster-reset|Managed etcd cluster membership has been reset|fatal|level=fatal|bootstrap data" |
@@ -177,8 +179,10 @@ try {
     $missing = @("argocd", "longhorn-system", "hub", "authentik", "kube-system") | Where-Object {
       docker exec $name kubectl get namespace $_ 2>$null | Out-Null; $LASTEXITCODE -ne 0 }
     $results["key namespaces back"] = $(if ($missing) { "MISSING: " + ($missing -join ", ") } else { "yes" })
-    $passed = (-not $missing) -and (-not $failed) -and ($results["Argo CD applications"] -gt 0) -and
-              ($results["Sealed Secrets keys"] -gt 0) -and ($results["Longhorn backup records"] -gt 0)
+    # Counts must be real numbers above 0: "error" means kubectl failed and must not pass.
+    $counted = { param($k) ($results[$k] -is [int]) -and ($results[$k] -gt 0) }
+    $passed = (-not $missing) -and (-not $failed) -and (& $counted "Argo CD applications") -and
+              (& $counted "Sealed Secrets keys") -and (& $counted "Longhorn backup records")
   }
   else { $passed = $true }
 }
