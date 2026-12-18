@@ -12,7 +12,8 @@
 # connection, no Argo CD syncs, no backup jobs). Takes about 5-10 minutes. Needs Docker Desktop.
 #
 # Run from the repo root:
-#   powershell -ExecutionPolicy Bypass -File scripts\rehearse-rebuild.ps1 -Kit "$HOME\Documents\home-lab-recovery-kit-<date>.7z"
+#   powershell -ExecutionPolicy Bypass -File scripts\rehearse-rebuild.ps1
+# (uses the newest home-lab-recovery-kit-*.7z in Documents; -Kit <path> picks another one)
 #
 # -TestSnapshot/-TestToken skip the kit and R2 (used to test this script's restore steps).
 
@@ -66,7 +67,15 @@ try {
   }
   else {
     $snapName = "snapshot.zip"
-    if (-not $Kit -or -not (Test-Path $Kit)) { throw "Give the kit file: -Kit <path to home-lab-recovery-kit-*.7z>" }
+    # Command Prompt passes "$HOME" through literally; expand it here so either window works.
+    if ($Kit) { $Kit = $Kit -replace '^\$HOME', $HOME -replace '^%USERPROFILE%', $HOME }
+    if (-not $Kit) {
+      # No -Kit: use the newest kit in Documents.
+      $Kit = Get-ChildItem ([Environment]::GetFolderPath("MyDocuments")) -Filter "home-lab-recovery-kit-*.7z" -ErrorAction SilentlyContinue |
+        Sort-Object LastWriteTime -Descending | Select-Object -First 1 -ExpandProperty FullName
+    }
+    if (-not $Kit -or -not (Test-Path $Kit)) { throw "No kit found. Give the kit file: -Kit <path to home-lab-recovery-kit-*.7z>" }
+    Write-Host "  Kit: $Kit"
 
     Write-Host "1/5 Opening the kit"
     $sec = Read-Host "  Kit password (paste is fine)" -AsSecureString
