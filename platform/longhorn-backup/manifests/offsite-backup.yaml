@@ -14,7 +14,16 @@
 # and kept 14 days (two weeks to notice ransomware). Cluster snapshots are kept 30 days
 # (compressed by k3s, ~5-10 MB each).
 #
-# Cost (R2 free tier: 10 GB, 1M Class A, 10M Class B a month): ~6-9 GB stored at steady state.
+# Protection against an attacker with the cluster's R2 key (added 2026-12-18): every Sunday, and on
+# the first run after this was added, the backup store and recent etcd snapshots are copied inside R2
+# (server-side, nothing re-uploaded) into vault/<date>/. A Cloudflare R2 bucket lock rule on that folder
+# refuses deletes and overwrites for 35 days, whoever asks, this job's key included. Copies older than
+# 36 days are removed here. The rule (set in the Cloudflare dashboard, not here):
+#   bucket home-lab-backups, prefix home-lab/f98vf572u4m6k3qr8fs1jnugi0/ (= vault/ encrypted), 35 days.
+# If the purge below fails because of the lock (a rule longer than 36 days), the job fails and alerts.
+#
+# Cost (R2 free tier: 10 GB, 1M Class A, 10M Class B a month): measured 2026-12-18 at 10.5 GiB
+# (6.7 backups, 3.2 replaced, 0.6 etcd), plus up to six 7.2 GB vault copies: ~55 GB, about $0.70/month.
 # --fast-list lists the bucket in one pass instead of one call per folder (~80% fewer Class A).
 #
 # Restore (outline; see docs/architecture.html runbook): configure the same three rclone
@@ -44,23 +53,37 @@ data:
     today=$(date -u +%Y-%m-%d)
     flags="--fast-list --stats 5m --stats-one-line --stats-log-level NOTICE"
 
-    echo "1/4 Longhorn backups: router k8s-storage-folder -> R2"
+    echo "1/5 Longhorn backups: router k8s-storage-folder -> R2"
     # SRM's recycle bin (#recycle) isn't copied.
     rclone sync router:k8s-storage-folder offsite:longhorn --exclude "#recycle/**" \
       --backup-dir "offsite:longhorn-replaced/$today" --transfers 4 $flags
 
-    echo "2/4 cluster state: k3s etcd snapshots -> R2"
+    echo "2/5 cluster state: k3s etcd snapshots -> R2"
     rclone copy /etcd-snapshots offsite:etcd --max-age 72h $flags
     rclone delete offsite:etcd --min-age 30d --fast-list
 
-    echo "3/4 replaced files older than 14 days"
+    echo "3/5 weekly locked copy: offsite:vault/$today (Sundays, or when there is none yet)"
+    if [ "$(date -u +%u)" = "7" ] || [ -z "$(rclone lsf --dirs-only offsite:vault 2>/dev/null)" ]; then
+      rclone copy offsite:longhorn "offsite:vault/$today/longhorn" --transfers 16 $flags
+      rclone copy offsite:etcd "offsite:vault/$today/etcd" --max-age 48h $flags
+      rclone check offsite:longhorn "offsite:vault/$today/longhorn" --one-way --size-only $flags
+      vault_cutoff=$(date -u -d "@$(( $(date +%s) - 36 * 86400 ))" +%Y-%m-%d)
+      for dir in $(rclone lsf --dirs-only offsite:vault); do
+        name=${dir%/}
+        if [ "$name" \< "$vault_cutoff" ]; then echo "removing vault/$name"; rclone purge --fast-list "offsite:vault/$name"; fi
+      done
+    else
+      echo "not Sunday: skipped (newest: $(rclone lsf --dirs-only offsite:vault | sort | tail -1))"
+    fi
+
+    echo "4/5 replaced files older than 14 days"
     cutoff=$(date -u -d "@$(( $(date +%s) - 14 * 86400 ))" +%Y-%m-%d)
     for dir in $(rclone lsf --dirs-only offsite:longhorn-replaced 2>/dev/null); do
       name=${dir%/}
       if [ "$name" \< "$cutoff" ]; then echo "removing longhorn-replaced/$name"; rclone purge --fast-list "offsite:longhorn-replaced/$name"; fi
     done
 
-    echo "4/4 check: every router file is off-site at the same size"
+    echo "5/5 check: every router file is off-site at the same size"
     rclone check router:k8s-storage-folder offsite:longhorn --exclude "#recycle/**" --one-way --size-only $flags
     echo "done"
 ---
