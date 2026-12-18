@@ -69,10 +69,18 @@ try {
     $snapName = "snapshot.zip"
     # Command Prompt passes "$HOME" through literally; expand it here so either window works.
     if ($Kit) { $Kit = $Kit -replace '^\$HOME', $HOME -replace '^%USERPROFILE%', $HOME }
+    if ($Kit -and -not [IO.File]::Exists($Kit)) {
+      Write-Host "  No file at: $Kit - looking in Documents instead" -ForegroundColor Yellow
+      $Kit = $null
+    }
     if (-not $Kit) {
-      # No -Kit: use the newest kit in Documents.
+      # No -Kit (or a wrong one): use the newest kit in Documents, then in the user folder.
       $Kit = Get-ChildItem ([Environment]::GetFolderPath("MyDocuments")) -Filter "home-lab-recovery-kit-*.7z" -ErrorAction SilentlyContinue |
         Sort-Object LastWriteTime -Descending | Select-Object -First 1 -ExpandProperty FullName
+      if (-not $Kit) {
+        $Kit = Get-ChildItem (Join-Path $env:SystemDrive "Users\$env:USERNAME") -Recurse -Depth 3 -Filter "home-lab-recovery-kit-*.7z" -ErrorAction SilentlyContinue |
+          Sort-Object LastWriteTime -Descending | Select-Object -First 1 -ExpandProperty FullName
+      }
     }
     if (-not $Kit -or -not (Test-Path $Kit)) { throw "No kit found. Give the kit file: -Kit <path to home-lab-recovery-kit-*.7z>" }
     Write-Host "  Kit: $Kit"
