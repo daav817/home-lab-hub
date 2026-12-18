@@ -127,10 +127,20 @@ try {
       "CRYPT_PASSWORD=$($r2.CRYPT_PASSWORD)", "CRYPT_SALT=$($r2.CRYPT_SALT)"
     ) | Set-Content -Path "$work\kit\rclone.env" -Encoding ascii
     $r2 = $null
-    $fetch = 'set -e; export RCLONE_CONFIG_OFFSITE_PASSWORD=$(rclone obscure "$CRYPT_PASSWORD") RCLONE_CONFIG_OFFSITE_PASSWORD2=$(rclone obscure "$CRYPT_SALT"); unset CRYPT_PASSWORD CRYPT_SALT; ' +
-             'n=$(rclone lsf offsite:etcd --files-only --format tp | sort | tail -1 | cut -d";" -f2); [ -n "$n" ]; echo "$n"; ' +
-             'rclone copyto "offsite:etcd/$n" /snap/snapshot.zip; echo "longhorn files off-site: $(rclone lsf -R --files-only offsite:longhorn | wc -l)"'
-    $got = docker run --rm --env-file "$work\kit\rclone.env" -v "${work}\snap:/snap" --entrypoint sh $rcloneImage -c $fetch
+    # A script file, not "sh -c <text>": Windows PowerShell 5.1 strips the double quotes from arguments to programs.
+    $fetch = @(
+      'set -e',
+      'export RCLONE_CONFIG_OFFSITE_PASSWORD="$(rclone obscure "$CRYPT_PASSWORD")" RCLONE_CONFIG_OFFSITE_PASSWORD2="$(rclone obscure "$CRYPT_SALT")"',
+      'unset CRYPT_PASSWORD CRYPT_SALT',
+      'n=$(rclone lsf offsite:etcd --files-only --format tp | sort | tail -1 | cut -d";" -f2)',
+      '[ -n "$n" ] || { echo "no etcd snapshot in R2" >&2; exit 1; }',
+      'echo "$n"',
+      'rclone copyto "offsite:etcd/$n" /snap/snapshot.zip',
+      'echo "longhorn files off-site: $(rclone lsf -R --files-only offsite:longhorn | wc -l)"'
+    ) -join "`n"
+    New-Item -ItemType Directory -Path "$work\sh" | Out-Null
+    [IO.File]::WriteAllText("$work\sh\fetch.sh", $fetch + "`n")
+    $got = docker run --rm --env-file "$work\kit\rclone.env" -v "${work}\snap:/snap" -v "${work}\sh:/sh:ro" --entrypoint sh $rcloneImage /sh/fetch.sh
     if ($LASTEXITCODE -ne 0) { throw "Couldn't download the etcd snapshot from R2." }
     $results["etcd snapshot from R2"] = $got[0]
     $results["Longhorn backup files in R2"] = ($got[1] -replace '.*: ', '')
