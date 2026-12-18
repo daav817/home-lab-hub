@@ -82,7 +82,7 @@ try {
           Sort-Object LastWriteTime -Descending | Select-Object -First 1 -ExpandProperty FullName
       }
     }
-    if (-not $Kit -or -not (Test-Path $Kit)) { throw "No kit found. Give the kit file: -Kit <path to home-lab-recovery-kit-*.7z>" }
+    if (-not $Kit -or -not (Test-Path $Kit)) { throw "No kit found. Ran as $(whoami) on $env:COMPUTERNAME; looked in $([Environment]::GetFolderPath('MyDocuments')) and C:\Users\$env:USERNAME. Give the kit file: -Kit <path to home-lab-recovery-kit-*.7z>" }
     Write-Host "  Kit: $Kit"
 
     Write-Host "1/5 Opening the kit"
