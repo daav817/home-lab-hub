@@ -51,6 +51,11 @@ kind: PersistentVolumeClaim
 metadata:
   name: mosquitto-data
   namespace: home-assistant
+  labels:
+    # Nightly backup to the router and R2 (DR audit 2026-12-17), plus local snapshots.
+    recurring-job.longhorn.io/source: enabled
+    recurring-job-group.longhorn.io/critical-data: enabled
+    recurring-job-group.longhorn.io/default: enabled
 spec:
   accessModes:
     - ReadWriteOnce
