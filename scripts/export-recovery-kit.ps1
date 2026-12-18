@@ -17,7 +17,9 @@
 # key every 30 days, and the kit must hold it). Nothing secret is printed on screen.
 #
 # Run from the repo root:  powershell -ExecutionPolicy Bypass -File scripts\export-recovery-kit.ps1
-# You'll be asked for: your sudo password on openclaw, then a kit password (twice) chosen by you.
+# You'll be asked for: a kit password you choose (twice; paste works, each character shows as *),
+# then your sudo password on openclaw. The kit password can't contain a double quote (") or end with a
+# backslash (\): 7-Zip would store something different from what you'd type later.
 # Store the kit password in KeePassXC, and the kit file in at least two places away from the router.
 
 param(
@@ -34,6 +36,25 @@ $kit = Join-Path $OutDir "home-lab-recovery-kit-$date.7z"
 $work = Join-Path $env:TEMP ("rk-" + [guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Path $work | Out-Null
 
+function Read-KitPassword {
+  # PowerShell asks, not 7-Zip: 7-Zip's own prompt shows nothing, asks twice and often drops a paste.
+  for ($try = 1; $try -le 3; $try++) {
+    $a = Read-Host "  Kit password (paste is fine)" -AsSecureString
+    $b = Read-Host "  Same kit password again" -AsSecureString
+    $p1 = [Runtime.InteropServices.Marshal]::PtrToStringBSTR([Runtime.InteropServices.Marshal]::SecureStringToBSTR($a))
+    $p2 = [Runtime.InteropServices.Marshal]::PtrToStringBSTR([Runtime.InteropServices.Marshal]::SecureStringToBSTR($b))
+    $p1 = $p1.Trim(); $p2 = $p2.Trim()   # a pasted line break or space at the ends isn't part of it
+    if ($p1 -ne $p2) { Write-Host "  The two didn't match. Try again." -ForegroundColor Yellow; continue }
+    if ($p1.Length -lt 16) { Write-Host "  At least 16 characters, please (yours had $($p1.Length))." -ForegroundColor Yellow; continue }
+    if ($p1.Contains('"') -or $p1.EndsWith('\')) {
+      Write-Host '  No double quote (") and no backslash (\) at the end, please: generate another one.' -ForegroundColor Yellow; continue
+    }
+    Write-Host "  OK ($($p1.Length) characters)."
+    return $p1
+  }
+  throw "No kit password set. Nothing was read or saved."
+}
+
 function Save-Secret($namespace, $name, $file) {
   $yaml = kubectl get secret $name -n $namespace -o yaml
   if ($LASTEXITCODE -ne 0 -or -not $yaml) { throw "Couldn't read secret $namespace/$name. Nothing was saved." }
@@ -42,6 +63,9 @@ function Save-Secret($namespace, $name, $file) {
 }
 
 try {
+  Write-Host "Choose the kit password first, and save it in KeePassXC as 'Home lab recovery kit'."
+  $kitPassword = Read-KitPassword
+
   Write-Host "1/4 Reading keys from the cluster"
   $keys = kubectl get secret -n kube-system -l sealedsecrets.bitnami.com/sealed-secrets-key -o yaml
   if ($LASTEXITCODE -ne 0) { throw "Couldn't read the Sealed Secrets keys. Nothing was saved." }
@@ -136,13 +160,21 @@ hand-made-secrets.json    Every secret made by hand with kubectl (app passwords 
 Not in this kit: the eBroker backup key (AGE-SECRET-KEY-1...) lives in KeePassXC + paper.
 "@ | Set-Content -Path (Join-Path $work "README.txt") -Encoding utf8
 
-  Write-Host "3/4 Packing the kit. Choose a strong kit password and type it twice."
-  Write-Host "    Save it in KeePassXC as 'Home lab recovery kit'."
-  & $sevenZip a -t7z -mhe=on -mx=9 -p $kit "$work\*" | Out-Null
-  if ($LASTEXITCODE -ne 0) { throw "7-Zip failed. No kit was made." }
-  Write-Host "  Checking the kit opens (type the kit password once more)"
-  & $sevenZip t -p $kit | Out-Null
-  if ($LASTEXITCODE -ne 0) { throw "The kit didn't open with that password. Delete $kit and run again." }
+  Write-Host "3/4 Packing the kit with your kit password"
+  if (Test-Path $kit) { Remove-Item -Force $kit }   # 7-Zip would add to an old file instead of replacing it
+  & $sevenZip a -t7z -mhe=on -mx=9 "-p$kitPassword" $kit "$work\*" | Out-Null
+  if ($LASTEXITCODE -ne 0) { Remove-Item -Force $kit -ErrorAction SilentlyContinue; throw "7-Zip failed. No kit was made." }
+  & $sevenZip t "-p$kitPassword" $kit | Out-Null
+  $opens = ($LASTEXITCODE -eq 0)
+  # A wrong password must fail. 7-Zip reports that on stderr, which Windows PowerShell would turn into
+  # a script-stopping error under "Stop", so relax it for this one call.
+  $ErrorActionPreference = "Continue"
+  & $sevenZip t "-pnot-the-kit-password" $kit 2>&1 | Out-Null
+  $locked = ($LASTEXITCODE -ne 0)
+  $ErrorActionPreference = "Stop"
+  $kitPassword = $null
+  if (-not ($opens -and $locked)) { Remove-Item -Force $kit -ErrorAction SilentlyContinue; throw "The kit didn't check out (opens with your password: $opens, refuses a wrong one: $locked). Removed it; run again." }
+  Write-Host "  Checked: it opens with your password and refuses a wrong one."
 
   Write-Host "4/4 Recording the export date (for the RecoveryKitOutOfDate alert)"
   kubectl delete configmap recovery-kit-exported -n kube-system --ignore-not-found | Out-Null

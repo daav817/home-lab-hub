@@ -68,8 +68,11 @@ try {
     $snapName = "snapshot.zip"
     if (-not $Kit -or -not (Test-Path $Kit)) { throw "Give the kit file: -Kit <path to home-lab-recovery-kit-*.7z>" }
 
-    Write-Host "1/5 Opening the kit (type the kit password)"
-    & $sevenZip x -p -o"$work\kit" $Kit | Out-Null
+    Write-Host "1/5 Opening the kit"
+    $sec = Read-Host "  Kit password (paste is fine)" -AsSecureString
+    $kitPassword = ([Runtime.InteropServices.Marshal]::PtrToStringBSTR([Runtime.InteropServices.Marshal]::SecureStringToBSTR($sec))).Trim()
+    & $sevenZip x "-p$kitPassword" -o"$work\kit" $Kit | Out-Null
+    $kitPassword = $null
     if ($LASTEXITCODE -ne 0) { throw "The kit didn't open." }
     foreach ($f in "sealed-secrets-keys.yaml", "k3s-server.txt", "offsite-backup.yaml", "cifs-secret.yaml", "cloudflare-tunnel.yaml", "hand-made-secrets.json") {
       if (-not (Test-Path "$work\kit\$f")) { throw "The kit is missing $f." }
