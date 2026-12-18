@@ -178,8 +178,11 @@ Not in this kit: the eBroker backup key (AGE-SECRET-KEY-1...) lives in KeePassXC
 
   Write-Host "4/4 Recording the export date (for the RecoveryKitOutOfDate alert)"
   kubectl delete configmap recovery-kit-exported -n kube-system --ignore-not-found | Out-Null
+  # Whole arguments in quotes: unquoted, PowerShell splits --from-literal=exportedAt=(Get-Date) in two.
+  $exportedAt = Get-Date -Format o
   kubectl create configmap recovery-kit-exported -n kube-system `
-    --from-literal=exportedAt=(Get-Date -Format o) --from-literal=sealingKeys="$keyCount" | Out-Null
+    "--from-literal=exportedAt=$exportedAt" "--from-literal=sealingKeys=$keyCount" | Out-Null
+  if ($LASTEXITCODE -ne 0) { Write-Host "  The kit is fine, but recording the date failed: the alert will keep firing. Tell Claude." -ForegroundColor Yellow }
 
   Write-Host ""
   Write-Host "Kit saved: $kit" -ForegroundColor Green
