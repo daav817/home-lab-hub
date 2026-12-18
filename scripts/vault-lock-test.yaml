@@ -1,0 +1,128 @@
+# Bucket lock test: proves the 35-day R2 lock on vault/ refuses deletes, even with the cluster's own
+# R2 key. Writes a tiny marker into vault/lock-test/ and tries to delete it; ends LOCK-TEST-PASSED.
+# Run after adding the lock rule in Cloudflare, and every few months:
+#   kubectl delete job vault-lock-test -n longhorn-system --ignore-not-found
+#   kubectl apply -f scripts/vault-lock-test.yaml
+#   kubectl logs -n longhorn-system job/vault-lock-test -f
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: vault-lock-test
+  namespace: longhorn-system
+data:
+  lock-test.sh: "#!/bin/sh\nset -eu\n# Passwords are handed to rclone in its obscured form and the plain copies dropped.\nRCLONE_CONFIG_ROUTER_PASS=\"$(rclone obscure \"$CIFS_PASSWORD\")\"\nRCLONE_CONFIG_OFFSITE_PASSWORD=\"\
+    $(rclone obscure \"$CRYPT_PASSWORD\")\"\nRCLONE_CONFIG_OFFSITE_PASSWORD2=\"$(rclone obscure \"$CRYPT_SALT\")\"\nRCLONE_CONFIG_OFFSITE_REMOTE=\"r2:${R2_BUCKET}/home-lab\"\nexport RCLONE_CONFIG_ROUTER_PASS\
+    \ RCLONE_CONFIG_OFFSITE_PASSWORD RCLONE_CONFIG_OFFSITE_PASSWORD2 RCLONE_CONFIG_OFFSITE_REMOTE\nunset CIFS_PASSWORD CRYPT_PASSWORD CRYPT_SALT\n\n# Proves the R2 bucket lock protects vault/: writes a\
+    \ marker file there, then tries to delete it\n# with this job's own key. Cloudflare must refuse. Markers stay (a few bytes each); ones older than 40\n# days are removed.\nts=$(date -u +%Y%m%dT%H%M%SZ)\n\
+    echo \"lock test $ts\" > /tmp/marker.txt\nrclone copyto /tmp/marker.txt \"offsite:vault/lock-test/$ts.txt\"\necho \"marker written: vault/lock-test/$ts.txt\"\nif rclone deletefile \"offsite:vault/lock-test/$ts.txt\"\
+    \ 2>/tmp/err; then\n  echo \"LOCK-TEST-FAILED: the delete was allowed, so vault/ is NOT protected. Check the bucket lock rule.\"\n  exit 1\nfi\necho \"delete refused: $(grep -o -i 'AccessDenied\\|locked\\\
+    |retention[^\"]*\\|ObjectLocked[^ ]*' /tmp/err | head -1)\"\nrclone delete \"offsite:vault/lock-test\" --min-age 40d 2>/dev/null || true\necho LOCK-TEST-PASSED\n"
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: vault-lock-test
+  namespace: longhorn-system
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 21600
+  ttlSecondsAfterFinished: 86400
+  template:
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: lock-test
+        image: rclone/rclone:1.69.1
+        command:
+        - sh
+        - /script/lock-test.sh
+        env:
+        - name: HOME
+          value: /tmp
+        - name: RCLONE_CONFIG
+          value: /tmp/rclone.conf
+        - name: RCLONE_CONFIG_ROUTER_TYPE
+          value: smb
+        - name: RCLONE_CONFIG_ROUTER_HOST
+          value: 192.168.1.1
+        - name: RCLONE_CONFIG_ROUTER_USER
+          valueFrom:
+            secretKeyRef:
+              name: cifs-secret
+              key: CIFS_USERNAME
+        - name: CIFS_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: cifs-secret
+              key: CIFS_PASSWORD
+        - name: RCLONE_CONFIG_R2_TYPE
+          value: s3
+        - name: RCLONE_CONFIG_R2_PROVIDER
+          value: Cloudflare
+        - name: RCLONE_CONFIG_R2_NO_CHECK_BUCKET
+          value: 'true'
+        - name: RCLONE_CONFIG_R2_ENDPOINT
+          valueFrom:
+            secretKeyRef:
+              name: offsite-backup
+              key: R2_ENDPOINT
+        - name: RCLONE_CONFIG_R2_ACCESS_KEY_ID
+          valueFrom:
+            secretKeyRef:
+              name: offsite-backup
+              key: R2_ACCESS_KEY_ID
+        - name: RCLONE_CONFIG_R2_SECRET_ACCESS_KEY
+          valueFrom:
+            secretKeyRef:
+              name: offsite-backup
+              key: R2_SECRET_ACCESS_KEY
+        - name: R2_BUCKET
+          valueFrom:
+            secretKeyRef:
+              name: offsite-backup
+              key: R2_BUCKET
+        - name: RCLONE_CONFIG_OFFSITE_TYPE
+          value: crypt
+        - name: RCLONE_CONFIG_OFFSITE_FILENAME_ENCRYPTION
+          value: standard
+        - name: RCLONE_CONFIG_OFFSITE_DIRECTORY_NAME_ENCRYPTION
+          value: 'true'
+        - name: CRYPT_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: offsite-backup
+              key: CRYPT_PASSWORD
+        - name: CRYPT_SALT
+          valueFrom:
+            secretKeyRef:
+              name: offsite-backup
+              key: CRYPT_SALT
+        resources:
+          requests:
+            cpu: 50m
+            memory: 64Mi
+          limits:
+            memory: 512Mi
+        securityContext:
+          runAsUser: 0
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+            - ALL
+        volumeMounts:
+        - name: script
+          mountPath: /script
+        - name: tmp
+          mountPath: /tmp
+      volumes:
+      - name: script
+        configMap:
+          name: vault-lock-test
+      - name: tmp
+        emptyDir:
+          sizeLimit: 256Mi

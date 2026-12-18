@@ -10,6 +10,7 @@ if the house is lost, this repo on GitHub is where you'll read it (phone or any 
 | Live volumes (2–3 replicas) | the three nodes | yes | everything running |
 | Longhorn backups, 14 nights | router `k8s-storage-folder` | yes | the 18 `critical-data` volumes |
 | **Off-site copy** | Cloudflare R2 `home-lab-backups/home-lab`, rclone crypt | **no** | the router's backup store, plus 30 days of etcd snapshots |
+| **Locked weekly copy** | R2 `vault/<date>/`, bucket lock 35 days | **no**, and it can't be deleted even with the cluster's R2 key | the backup store + etcd, every Sunday, about 5 copies |
 | **Recovery kit** (`home-lab-recovery-kit-<date>.7z`) | KeePassXC attachment, cloud drive, USB in the safe | **no** | every key and setting that isn't in git (below) |
 | Code and manifests | GitHub | no | every app and platform manifest, sealed secrets |
 | Photos, video, music | router drive 1 + `media-backup` on drive 2 | yes | the family media |
@@ -149,7 +150,9 @@ docker run --rm -it -v "$PWD/restore:/data" \
   -e RCLONE_CONFIG_OFFSITE_FILENAME_ENCRYPTION=standard -e RCLONE_CONFIG_OFFSITE_DIRECTORY_NAME_ENCRYPTION=true \
   --entrypoint sh rclone/rclone:1.69.1 -c '
     export RCLONE_CONFIG_OFFSITE_PASSWORD=$(rclone obscure "<CRYPT_PASSWORD>") RCLONE_CONFIG_OFFSITE_PASSWORD2=$(rclone obscure "<CRYPT_SALT>")
-    rclone lsf offsite:                        # longhorn/  longhorn-replaced/  etcd/
+    rclone lsf offsite:                        # longhorn/  longhorn-replaced/  etcd/  vault/
+    # If longhorn/ was wiped or encrypted by an attacker, use the newest clean locked copy instead:
+    #   rclone lsf offsite:vault   then   rclone copy offsite:vault/<date>/longhorn /data/k8s-storage-folder
     rclone copy offsite:longhorn /data/k8s-storage-folder --progress   # the whole Longhorn backup store
     rclone copy offsite:etcd /data/etcd --max-age 48h                  # recent etcd snapshots'
 ```
@@ -164,6 +167,7 @@ working, scripted version of the etcd download.
 | "RecoveryKitOutOfDate" email (about monthly, when Sealed Secrets rotates its key) | new kit | `scripts/export-recovery-kit.ps1`, replace the stored copies |
 | "RecoveryKitOld" email (90 days), or after adding a hand-made secret | new kit + rehearsal | `scripts/export-recovery-kit.ps1`, then `scripts/rehearse-rebuild.ps1 -Kit <file>` |
 | Every 3 months | off-site restore test | `kubectl apply -f scripts/offsite-restore-test.yaml` (ends `RESTORE-TEST-PASSED`) |
+| Every 3 months | bucket lock test | `kubectl apply -f scripts/vault-lock-test.yaml` (ends `LOCK-TEST-PASSED`) |
 | Every 3 months | database restore tests | `scripts/restore-test.ps1`, `scripts/restore-test-energia.ps1`, eBroker `backup-drill.mjs` |
 | Monthly, or after a big photo import | media drive | `scripts/copy-media-to-drive.ps1`, back in the safe |
 | Daily, automatic | backups, off-site copy | emails only on failure: LonghornBackupFailed/Overdue, OffsiteBackupOverdue |

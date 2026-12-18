@@ -70,10 +70,11 @@ data:
       vault_cutoff=$(date -u -d "@$(( $(date +%s) - 36 * 86400 ))" +%Y-%m-%d)
       for dir in $(rclone lsf --dirs-only offsite:vault); do
         name=${dir%/}
+        case "$name" in 20[0-9][0-9]-[0-9][0-9]-[0-9][0-9]) ;; *) continue ;; esac  # dated copies only (not lock-test/)
         if [ "$name" \< "$vault_cutoff" ]; then echo "removing vault/$name"; rclone purge --fast-list "offsite:vault/$name"; fi
       done
     else
-      echo "not Sunday: skipped (newest: $(rclone lsf --dirs-only offsite:vault | sort | tail -1))"
+      echo "not Sunday: skipped (newest: $(rclone lsf --dirs-only offsite:vault | grep '^20' | sort | tail -1))"
     fi
 
     echo "4/5 replaced files older than 14 days"
