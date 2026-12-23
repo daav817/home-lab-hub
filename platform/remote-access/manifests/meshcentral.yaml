@@ -267,6 +267,15 @@ spec:
 ---
 # Public address. No Authentik forward auth here (the agents connect to this same address);
 # MeshCentral itself only accepts Authentik logins.
+#
+# Cloudflare Access (set in the Cloudflare Zero Trust dashboard, not in git) gates the site before
+# it reaches the tunnel, since 2026-12-22:
+#   - "MeshCentral": mesh.energiapower.llc, policy "Owner" (Allow, the owner's email, one-time
+#     PIN), session 24 hours. Strangers stop at Cloudflare's login and never see MeshCentral.
+#   - "MeshCentral agents": mesh.energiapower.llc/agent.ashx, /meshrelay.ashx and /meshagents,
+#     policy "Agents" (Bypass, everyone), so the PC agents, which can't log in, stay connected.
+# If agents drop offline after a MeshCentral upgrade, check for a new agent path to bypass.
+# Deleting the "MeshCentral" application in Cloudflare undoes the gate.
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
