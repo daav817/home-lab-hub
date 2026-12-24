@@ -107,6 +107,13 @@ const migrations = [
      found_at timestamptz not null default now(),
      primary key (share, path)
    )`,
+  // Portfolio site and its admin page. The admin page has its own login.
+  `insert into apps (name, description, url, status_url, category, audience, sort_order) values
+     ('Showcase', 'Public portfolio site', 'https://showcase.energiapower.llc',
+      'http://showcase.showcase.svc.cluster.local', 'Business', 'family', 65),
+     ('Showcase Admin', 'Messages, visits, links and settings', 'https://showcase.energiapower.llc/admin',
+      'http://showcase.showcase.svc.cluster.local/admin/login', 'Admin', 'admin', 105)
+   on conflict (name) do nothing`,
 ];
 
 export async function migrate() {
