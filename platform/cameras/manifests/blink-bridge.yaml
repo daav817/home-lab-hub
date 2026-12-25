@@ -120,7 +120,7 @@ spec:
             - name: tmp
               mountPath: /tmp
         - name: go2rtc
-          image: alexxit/go2rtc:1.9.14@sha256:675c318b23c06fd862a61d262240c9a63436b4050d177ffc68a32710d9e05bae
+          image: alexxit/go2rtc:1.11.0@sha256:9d36e11da12b098efae2342c50f11e4531874762f4b275151ddb23fe8f3e2a81
           # Its default command reads /config/go2rtc.yaml.
           ports:
             - name: rtsp
