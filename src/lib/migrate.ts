@@ -114,6 +114,11 @@ const migrations = [
      ('Showcase Admin', 'Messages, visits, links and settings', 'https://showcase.energiapower.llc/admin',
       'http://showcase.showcase.svc.cluster.local/admin/login', 'Admin', 'admin', 105)
    on conflict (name) do nothing`,
+  // Admin page of the public business site. It has its own login.
+  `insert into apps (name, description, url, status_url, category, audience, sort_order) values
+     ('Energia Website Admin', 'Customer contacts, renewal reminders and settings', 'https://www.energiapower.llc/admin',
+      'http://energia-website.energia-web.svc.cluster.local/admin/login', 'Admin', 'admin', 104)
+   on conflict (name) do nothing`,
 ];
 
 export async function migrate() {
